@@ -26,6 +26,8 @@
  * colour alone.
  */
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { readSelectionFromQuery } from "@/lib/selection";
 import type { OrganizationRow } from "@/app/api/organizations/route";
 
 type Payload = {
@@ -116,9 +118,18 @@ function year(d: string | null): string {
 }
 
 export default function Organizations() {
+  // An organisation chosen on /overview arrives as ?org=CODE. It SEEDS
+  // THE EXISTING SEARCH BOX rather than adding a second, invisible
+  // filter: the control then shows what is filtering the table, and the
+  // reader clears it the same way they clear anything they typed.
+  //
+  // Seeded once, as initial state, not synced. A URL that kept
+  // overwriting what someone typed would be a filter they cannot escape
+  // without editing the address bar.
+  const incoming = readSelectionFromQuery(useSearchParams());
   const [data, setData] = useState<Payload | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(incoming.org ?? "");
   const [sortBy, setSortBy] = useState<"payloads" | "objects">("payloads");
 
   useEffect(() => {

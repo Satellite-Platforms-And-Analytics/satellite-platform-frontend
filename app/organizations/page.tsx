@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Organizations from "@/components/Organizations";
 import Nav from "@/components/Nav";
 
@@ -25,7 +26,15 @@ export default function OrganizationsPage() {
         </p>
       </header>
 
-      <Organizations />
+      {/*
+        Required since this component started reading useSearchParams to
+        pick up ?org= from the overview. Without a boundary Next opts the
+        whole route into client rendering at build time and warns about
+        it; the fallback is never seen in practice.
+      */}
+      <Suspense fallback={<p className="muted">Loading…</p>}>
+        <Organizations />
+      </Suspense>
 
       <footer>
         <p>

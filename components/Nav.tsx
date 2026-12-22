@@ -7,6 +7,10 @@ import Link from "next/link";
  * fix, and this file is the smallest possible admission of it.
  */
 const LINKS = [
+  // Overview first, added 2026-12-21. It is the only surface that spans
+  // domains, so it is the one a reader should land on before choosing
+  // which of the others answers their question.
+  { key: "overview", href: "/overview", label: "Overview" },
   { key: "globe", href: "/", label: "Globe" },
   { key: "readiness", href: "/readiness", label: "Readiness" },
   { key: "organizations", href: "/organizations", label: "Organisations" },
