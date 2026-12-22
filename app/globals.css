@@ -1046,3 +1046,91 @@ main.wide h2 + p.muted {
 .t-ahead-key {
   background: #fbbf24;
 }
+
+/* ── Mass x span quadrant ───────────────────────────────────────────
+   Added 2026-12-22. The plot itself is canvas, so only the frame, the
+   controls and the tooltip need styling: nothing here positions a data
+   point, which is why the renderer and the hover lookup share one
+   coordinate function in the component rather than agreeing twice. */
+.quadrant {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.q-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.q-controls select {
+  background: rgba(148, 163, 184, 0.08);
+  color: var(--fg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0.2rem 0.4rem;
+  font: inherit;
+}
+
+.q-count {
+  margin-left: auto;
+  color: var(--fg);
+}
+
+.q-plot {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: rgba(148, 163, 184, 0.04);
+}
+
+.q-plot canvas {
+  display: block;
+  cursor: crosshair;
+}
+
+/* Offset from the point rather than centred on it, so the cursor never
+   sits on top of the thing being described. Pointer events off: the tip
+   must not steal the mousemove that keeps it alive. */
+.q-tip {
+  position: absolute;
+  transform: translate(12px, -50%);
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  max-width: 17rem;
+  padding: 0.4rem 0.55rem;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: var(--fg);
+  background: rgba(7, 11, 20, 0.94);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+
+.q-tip strong {
+  font-size: 0.8rem;
+}
+
+.q-tip span {
+  color: var(--muted);
+}
+
+.legend .key.q-measured {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: rgba(56, 189, 248, 0.75);
+}
+
+.legend .key.q-estimated {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1px solid rgba(251, 191, 36, 0.85);
+}

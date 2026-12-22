@@ -1,0 +1,235 @@
+/**
+ * The mass x span quadrant: every catalogued object this platform holds
+ * a measured size and weight for, tagged with who built it.
+ *
+ * WHY THESE TWO AXES AND NOT THE FIVE THAT WERE ASKED FOR
+ * ======================================================
+ * The request on 2026-12-21 was size, weight, power, capability and
+ * cost. Measured against the catalogue that day: `rcs_size` had 17.6%
+ * coverage overall and 0.0% for the 2020s, `mass_kg` was a column
+ * nothing wrote, there was no power column anywhere, `purpose` was free
+ * text and `cost_claims` held enterprise money only. Four of five axes
+ * had no source.
+ *
+ * GCAT's main catalog supplied size, weight and the builder — 100.0% of
+ * payloads, the 2020s included. UCS is the only source of power found
+ * and is frozen at 2023-05-01, so `power_watts` comes back null until it
+ * is loaded and the chart says so rather than drawing an empty axis.
+ * **Per-object cost still has no source at all.**
+ *
+ * SPAN, NOT rcs_size
+ * ==================
+ * `rcs_size` is three buckets — SMALL, MEDIUM, LARGE — derived from
+ * radar cross-section, which is a detection property rather than a
+ * dimension. GCAT's `Span` is the largest dimension across all
+ * appendages, in metres, and is the thing a reader means by "how big is
+ * it".
+ *
+ * PAGING, AND WHY IT IS NOT A LOOP THAT MIGHT NOT TERMINATE
+ * ========================================================
+ * PostgREST returns at most 1,000 rows per request, so ~16,000 points
+ * means ~17 pages. MAX_PAGES is the ceiling and the response carries
+ * `truncated` when it is reached, because a chart silently missing its
+ * last four thousand points is worse than one that says so.
+ *
+ * ATTRIBUTION IS A CONDITION OF USE
+ * =================================
+ * GCAT is CC-BY. Crediting Jonathan McDowell is a licence term, not a
+ * courtesy, so the credit travels in the payload and the component is
+ * not free to omit it.
+ */
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+
+export const dynamic = "force-dynamic";
+
+const PAGE = 1000;
+
+/** 16,043 plottable rows on 2026-12-22 needs 17. */
+const MAX_PAGES = 40;
+
+export const ATTRIBUTION =
+  "Physical data: GCAT, Jonathan McDowell (CC-BY). Power: UCS " +
+  "Satellite Database.";
+
+export type QuadrantPoint = {
+  norad: number;
+  name: string;
+  massKg: number;
+  spanM: number;
+  /** GCAT flagged this figure '?' — an estimate good to about 20%. */
+  massEst: boolean;
+  spanEst: boolean;
+  builder: string | null;
+  year: number | null;
+  kind: string | null;
+  powerW: number | null;
+};
+
+export type QuadrantPayload = {
+  points: QuadrantPoint[];
+  /** The dividing lines. Medians, not means: both axes span four orders
+   *  of magnitude and a mean would sit above almost every point. */
+  median: { massKg: number; spanM: number };
+  counts: {
+    total: number;
+    massEstimated: number;
+    spanEstimated: number;
+    withPower: number;
+    /** Keyed heavy/light x large/small, relative to the medians. */
+    quadrants: Record<string, number>;
+  };
+  vintage: { oldest: string | null; newest: string | null };
+  scope: string;
+  truncated: boolean;
+  attribution: string;
+  error?: string;
+};
+
+/**
+ * The row as `satellite_quadrant` returns it.
+ *
+ * Declared rather than inferred. supabase-js infers a row type from the
+ * select string only when the query is one unbroken chain; this one adds
+ * `.eq()` conditionally, and the inferred type collapses to a union with
+ * GenericStringError, so every field access fails to compile. Writing
+ * the shape out is the honest fix — it says what the view returns, and a
+ * column renamed in the view becomes a compile error here rather than a
+ * silent `undefined` at runtime.
+ */
+type QuadrantRow = {
+  norad_id: number;
+  name: string | null;
+  object_type: string | null;
+  launch_year: number | null;
+  launch_mass_kg: number | string | null;
+  mass_is_estimate: boolean | null;
+  span_m: number | string | null;
+  span_is_estimate: boolean | null;
+  contractor: string | null;
+  power_watts: number | string | null;
+  oldest_as_of: string | null;
+  newest_as_of: string | null;
+};
+
+function client(): SupabaseClient | null {
+  const url = process.env.SUPABASE_URL;
+  const key = process.env.SUPABASE_ANON_KEY;
+  if (!url || !key) return null;
+  return createClient(url, key, { auth: { persistSession: false } });
+}
+
+function median(xs: number[]): number {
+  if (xs.length === 0) return 0;
+  const s = [...xs].sort((a, b) => a - b);
+  const mid = Math.floor(s.length / 2);
+  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+}
+
+export async function GET(request: Request) {
+  const db = client();
+  if (!db) {
+    return Response.json(
+      { error: "SUPABASE_URL and SUPABASE_ANON_KEY are not set." },
+      { status: 500 },
+    );
+  }
+
+  const params = new URL(request.url).searchParams;
+  // Default to payloads. A spent upper stage has a mass and a span and
+  // belongs on no chart about the space industry — but 96 of them are in
+  // the view on purpose, because "how heavy are spent stages" is a real
+  // question of the same data. `kind=all` asks it.
+  const kind = params.get("kind") ?? "PAYLOAD";
+  const from = Number(params.get("from") ?? "");
+  const to = Number(params.get("to") ?? "");
+
+  const points: QuadrantPoint[] = [];
+  let truncated = false;
+  let page = 0;
+  let oldest: string | null = null;
+  let newest: string | null = null;
+
+  for (; page < MAX_PAGES; page++) {
+    let q = db
+      .from("satellite_quadrant")
+      .select(
+        "norad_id,name,object_type,launch_year,launch_mass_kg," +
+          "mass_is_estimate,span_m,span_is_estimate,contractor," +
+          "power_watts,oldest_as_of,newest_as_of",
+      )
+      .order("norad_id", { ascending: true })
+      .range(page * PAGE, page * PAGE + PAGE - 1);
+
+    if (kind !== "all") q = q.eq("object_type", kind);
+    if (Number.isFinite(from)) q = q.gte("launch_year", from);
+    if (Number.isFinite(to)) q = q.lte("launch_year", to);
+
+    const { data, error } = await q;
+    if (error) {
+      return Response.json({ error: error.message }, { status: 502 });
+    }
+    const rows = (data ?? []) as unknown as QuadrantRow[];
+    for (const r of rows) {
+      const mass = Number(r.launch_mass_kg);
+      const span = Number(r.span_m);
+      // The view already excludes nulls; this guards against a NaN
+      // reaching a log scale, where it would silently drop the point.
+      if (!Number.isFinite(mass) || !Number.isFinite(span)) continue;
+      if (mass <= 0 || span <= 0) continue;
+      points.push({
+        norad: Number(r.norad_id),
+        name: String(r.name ?? ""),
+        massKg: mass,
+        spanM: span,
+        massEst: r.mass_is_estimate === true,
+        spanEst: r.span_is_estimate === true,
+        builder: r.contractor ?? null,
+        year: r.launch_year == null ? null : Number(r.launch_year),
+        kind: r.object_type ?? null,
+        powerW: r.power_watts == null ? null : Number(r.power_watts),
+      });
+      const o = r.oldest_as_of;
+      const n = r.newest_as_of;
+      if (o && (oldest === null || o < oldest)) oldest = o;
+      if (n && (newest === null || n > newest)) newest = n;
+    }
+    if (rows.length < PAGE) break;
+  }
+  if (page >= MAX_PAGES) truncated = true;
+
+  const mMass = median(points.map((p) => p.massKg));
+  const mSpan = median(points.map((p) => p.spanM));
+
+  const quadrants: Record<string, number> = {
+    "heavy-large": 0,
+    "heavy-small": 0,
+    "light-large": 0,
+    "light-small": 0,
+  };
+  for (const p of points) {
+    const heavy = p.massKg >= mMass ? "heavy" : "light";
+    const large = p.spanM >= mSpan ? "large" : "small";
+    quadrants[`${heavy}-${large}`]++;
+  }
+
+  const scopeBits = [kind === "all" ? "all object types" : kind.toLowerCase()];
+  if (Number.isFinite(from)) scopeBits.push(`from ${from}`);
+  if (Number.isFinite(to)) scopeBits.push(`to ${to}`);
+
+  const payload: QuadrantPayload = {
+    points,
+    median: { massKg: mMass, spanM: mSpan },
+    counts: {
+      total: points.length,
+      massEstimated: points.filter((p) => p.massEst).length,
+      spanEstimated: points.filter((p) => p.spanEst).length,
+      withPower: points.filter((p) => p.powerW !== null).length,
+      quadrants,
+    },
+    vintage: { oldest, newest },
+    scope: scopeBits.join(", "),
+    truncated,
+    attribution: ATTRIBUTION,
+  };
+  return Response.json(payload);
+}

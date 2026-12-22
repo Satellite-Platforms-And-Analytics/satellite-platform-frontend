@@ -16,6 +16,10 @@ const LINKS = [
   { key: "organizations", href: "/organizations", label: "Organisations" },
   { key: "research", href: "/research", label: "R&D" },
   { key: "launches", href: "/launches", label: "Launches" },
+  // Added 2026-12-22, once GCAT supplied a mass and a span for
+  // 100% of payloads. Before that this page would have plotted
+  // rcs_size, which is 0.0% covered for the 2020s.
+  { key: "quadrant", href: "/quadrant", label: "Mass & size" },
 ];
 
 export default function Nav({ current }: { current: string }) {
