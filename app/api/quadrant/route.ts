@@ -118,6 +118,34 @@ function client(): SupabaseClient | null {
   return createClient(url, key, { auth: { persistSession: false } });
 }
 
+/**
+ * A launch year from a query parameter, or null for "no filter".
+ *
+ * THIS FUNCTION EXISTS BECAUSE Number("") IS 0.
+ *
+ * The first version read `Number(params.get("from") ?? "")` and tested
+ * the result with Number.isFinite. An absent parameter became the empty
+ * string, the empty string became 0, and 0 is perfectly finite — so a
+ * missing filter was applied as `launch_year >= 0`, and since the
+ * component never sends `to` at all, every request also carried
+ * `launch_year <= 0`. The chart asked the database for objects launched
+ * in year zero and correctly received none.
+ *
+ * It rendered as an empty plot reading "0 points · medians 0.00 kg ×
+ * 0.00 m" — and the footer printed "Scope: payload, from 0, to 0",
+ * which is the whole diagnosis, because the scope line was built from
+ * the same two variables the query was. A parameter echoed back is
+ * worth the line it costs.
+ *
+ * Returning null rather than NaN makes the absent case a value the type
+ * system checks, instead of one more thing that happens to be falsy.
+ */
+function year(raw: string | null): number | null {
+  if (raw === null || raw.trim() === "") return null;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : null;
+}
+
 function median(xs: number[]): number {
   if (xs.length === 0) return 0;
   const s = [...xs].sort((a, b) => a - b);
@@ -140,8 +168,8 @@ export async function GET(request: Request) {
   // the view on purpose, because "how heavy are spent stages" is a real
   // question of the same data. `kind=all` asks it.
   const kind = params.get("kind") ?? "PAYLOAD";
-  const from = Number(params.get("from") ?? "");
-  const to = Number(params.get("to") ?? "");
+  const from = year(params.get("from"));
+  const to = year(params.get("to"));
 
   const points: QuadrantPoint[] = [];
   let truncated = false;
@@ -161,8 +189,8 @@ export async function GET(request: Request) {
       .range(page * PAGE, page * PAGE + PAGE - 1);
 
     if (kind !== "all") q = q.eq("object_type", kind);
-    if (Number.isFinite(from)) q = q.gte("launch_year", from);
-    if (Number.isFinite(to)) q = q.lte("launch_year", to);
+    if (from !== null) q = q.gte("launch_year", from);
+    if (to !== null) q = q.lte("launch_year", to);
 
     const { data, error } = await q;
     if (error) {
@@ -213,8 +241,8 @@ export async function GET(request: Request) {
   }
 
   const scopeBits = [kind === "all" ? "all object types" : kind.toLowerCase()];
-  if (Number.isFinite(from)) scopeBits.push(`from ${from}`);
-  if (Number.isFinite(to)) scopeBits.push(`to ${to}`);
+  if (from !== null) scopeBits.push(`from ${from}`);
+  if (to !== null) scopeBits.push(`to ${to}`);
 
   const payload: QuadrantPayload = {
     points,
