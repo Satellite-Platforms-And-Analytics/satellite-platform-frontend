@@ -367,6 +367,36 @@ export default function Quadrant() {
       </div>
 
       <p className="caveat">
+        <strong>How much these two axes really say.</strong> Log mass
+        against log span correlates at{" "}
+        <strong>r = {data.shape.correlation.toFixed(2)}</strong> — heavy
+        things are big, close to linearly — so the four quadrants are not
+        four independent groups: {(
+          (data.counts.quadrants["light-large"] ?? 0) +
+          (data.counts.quadrants["heavy-small"] ?? 0)
+        ).toLocaleString()}{" "}
+        of {c.total.toLocaleString()} objects sit off the diagonal. The
+        informative signal here is distance from the trend, not which box
+        a point lands in.
+        {data.shape.modalSpan && data.shape.modalSpan.count > 1 && (
+          <>
+            {" "}
+            And GCAT assigns one estimated span per spacecraft{" "}
+            <em>design</em>, so{" "}
+            <strong>
+              {data.shape.modalSpan.count.toLocaleString()} objects share a
+              span of exactly {data.shape.modalSpan.value} m
+            </strong>
+            : a large constellation is one vertical line, not a cloud.{" "}
+            {c.spanEstimated.toLocaleString()} of {c.total.toLocaleString()}{" "}
+            spans are estimates, against{" "}
+            {c.massEstimated.toLocaleString()} of the masses — the
+            horizontal axis is far softer than the vertical one.
+          </>
+        )}
+      </p>
+
+      <p className="caveat">
         <strong>What this chart does not show.</strong> Power was asked for
         and is absent: {c.withPower.toLocaleString()} of{" "}
         {c.total.toLocaleString()} objects carry a figure, because the only

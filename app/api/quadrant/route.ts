@@ -78,6 +78,15 @@ export type QuadrantPayload = {
     /** Keyed heavy/light x large/small, relative to the medians. */
     quadrants: Record<string, number>;
   };
+  /** How far the two axes are really one axis, and how much of the
+   *  horizontal spread is a repeated constant. Both measured per
+   *  request, because both depend on which objects are in scope. */
+  shape: {
+    /** Pearson r of log(mass) against log(span). */
+    correlation: number;
+    /** The single most repeated span, and how many objects share it. */
+    modalSpan: { value: number; count: number } | null;
+  };
   vintage: { oldest: string | null; newest: string | null };
   scope: string;
   truncated: boolean;
@@ -240,6 +249,48 @@ export async function GET(request: Request) {
     quadrants[`${heavy}-${large}`]++;
   }
 
+  // HOW INDEPENDENT ARE THESE TWO AXES, REALLY?
+  //
+  // Measured 2026-12-22 over the loaded payloads: r = 0.805, mass
+  // scaling as span^1.04. Heavy things are big, nearly linearly, which
+  // is why light-large held 27 points of 15,944 while the two diagonal
+  // quadrants held 14,869 between them. A quadrant chart implies two
+  // independent dimensions and these are close to one, so the figure is
+  // computed per request and printed rather than left for a reader to
+  // infer from a shape.
+  let correlation = 0;
+  if (points.length > 2) {
+    const lx = points.map((p) => Math.log10(p.spanM));
+    const ly = points.map((p) => Math.log10(p.massKg));
+    const n = lx.length;
+    const mx = lx.reduce((a, b) => a + b, 0) / n;
+    const my = ly.reduce((a, b) => a + b, 0) / n;
+    let sxy = 0;
+    let sxx = 0;
+    let syy = 0;
+    for (let i = 0; i < n; i++) {
+      sxy += (lx[i] - mx) * (ly[i] - my);
+      sxx += (lx[i] - mx) ** 2;
+      syy += (ly[i] - my) ** 2;
+    }
+    const d = Math.sqrt(sxx * syy);
+    correlation = d > 0 ? sxy / d : 0;
+  }
+
+  // GCAT assigns one estimated span per spacecraft DESIGN, so a large
+  // constellation is a single vertical line rather than a cloud: 8,013
+  // payloads share a span of exactly 29.0 m. Without this count the
+  // horizontal spread inside the dense region reads as variation that
+  // is not there.
+  let modalSpan: { value: number; count: number } | null = null;
+  const spanTally = new Map<number, number>();
+  for (const p of points) {
+    spanTally.set(p.spanM, (spanTally.get(p.spanM) ?? 0) + 1);
+  }
+  for (const [value, count] of spanTally) {
+    if (!modalSpan || count > modalSpan.count) modalSpan = { value, count };
+  }
+
   const scopeBits = [kind === "all" ? "all object types" : kind.toLowerCase()];
   if (from !== null) scopeBits.push(`from ${from}`);
   if (to !== null) scopeBits.push(`to ${to}`);
@@ -254,6 +305,7 @@ export async function GET(request: Request) {
       withPower: points.filter((p) => p.powerW !== null).length,
       quadrants,
     },
+    shape: { correlation, modalSpan },
     vintage: { oldest, newest },
     scope: scopeBits.join(", "),
     truncated,
