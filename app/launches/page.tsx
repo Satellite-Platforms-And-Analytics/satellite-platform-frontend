@@ -1,4 +1,5 @@
 import Launches from "@/components/Launches";
+import LaunchHistory from "@/components/LaunchHistory";
 import Nav from "@/components/Nav";
 
 export const metadata = {
@@ -22,6 +23,15 @@ export default function LaunchesPage() {
         </p>
       </header>
 
+      {/*
+        The history goes above the manifest because it is the context the
+        manifest is read against — and because the two count different
+        things, which the chart states and this order makes obvious.
+      */}
+      <h2>Payloads per year, and what is listed ahead</h2>
+      <LaunchHistory />
+
+      <h2>The manifest</h2>
       <Launches />
 
       <footer>

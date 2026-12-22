@@ -990,3 +990,59 @@ main.wide h2 + p.muted {
   grid-column: 1 / -1;
   font-size: 0.74rem;
 }
+
+/* ── Launch timeline (2026-12-21) ───────────────────────────────────────
+   Two series on one x-axis and two y-scales, because they count
+   different things: payloads on the left, launch events ahead. The
+   colours are deliberately unlike each other rather than two shades of
+   one hue — a reader must not be able to mistake them for the same
+   measurement at two times. */
+.timeline-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  margin: 0.5rem 0 0.75rem;
+}
+
+.t-grid {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.t-axis {
+  fill: var(--muted);
+  font-size: 11px;
+}
+
+.t-hist {
+  fill: #38bdf8;
+}
+
+.t-ahead {
+  fill: #fbbf24;
+}
+
+/* The seam between measured and listed. Dashed, because it is a boundary
+   in the data and not a value. */
+.t-seam {
+  stroke: var(--muted);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.legend .key {
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 2px;
+  vertical-align: baseline;
+  margin-right: 0.3rem;
+}
+
+.t-hist-key {
+  background: #38bdf8;
+}
+
+.t-ahead-key {
+  background: #fbbf24;
+}
